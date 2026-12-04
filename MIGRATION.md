@@ -1,139 +1,84 @@
-# Migration Guide to v6.0.0
+# Migration guide
 
-This document outlines the breaking changes and migration steps needed to upgrade from v5.x to v6.0.0.
+## v7
 
-## Breaking Changes
+v7 brings `require()` back: the package ships both CommonJS and ES module
+builds. If you skipped v6 and are coming from v5 or earlier, most code works
+unchanged.
 
-### 1. Node.js Version Requirement ⚠️
+### Requirements
 
-**Changed:** Minimum Node.js version is now **18.0.0**
+- **Node.js 20 or later.** v5 supported Node 12, v6 supported Node 18.
 
-**Why:** This allows us to use modern ESM features and latest JavaScript syntax without transpilation.
+### Breaking changes
 
-**Migration:**
-- Update your Node.js to version 18 or higher
-- Check your CI/CD pipelines and Docker images
+**`override: true` no longer lets defaults win.** In v6 and earlier,
+`.env.defaults` was applied after `.env` with the same options, so with
+`override: true` a default could replace a value from `.env`. Now `.env` always
+wins over `.env.defaults`:
 
-### 2. ESM (ES Modules) Only ⚠️
+```sh
+# .env               .env.defaults
+TEST=hello           TEST=first
+```
 
-**Changed:** The package now uses ESM instead of CommonJS
-
-**Before (v5.x):**
 ```js
-const dotenvDefaults = require('dotenv-defaults')
-dotenvDefaults.config()
-
-// or
-require('dotenv-defaults/config')
+config({ override: true })
+process.env.TEST // v6: 'first'   v7: 'hello'
 ```
 
-**After (v6.x):**
-```js
-import { config } from 'dotenv-defaults'
-config()
+**`config()` can return an `error`.** When `.env` or `.env.defaults` can't be
+read (most often because it doesn't exist), the result includes the `error`
+dotenv reported. The values from the other file are still applied, as before.
 
-// or
-import 'dotenv-defaults/config'
-```
+**dotenv 18.** dotenv-defaults now uses dotenv 18 to read files. If you relied
+on parsing behaviour specific to dotenv 14 or 16, check
+[dotenv's changelog](https://github.com/motdotla/dotenv/blob/master/CHANGELOG.md).
 
-**Migration:**
-- Convert your `require()` calls to `import` statements
-- Ensure your project uses `"type": "module"` in package.json OR use `.mjs` file extensions
-- Update CLI usage from `-r` to `--import` (see below)
+**Package layout.** Code is now in `dist/`. Import from `dotenv-defaults` and
+`dotenv-defaults/config`, not from paths inside the package such as
+`dotenv-defaults/src/index.js`.
 
-### 3. CLI Flag Change ⚠️
+### Fixes and additions
 
-**Changed:** Node.js CLI flag for preloading
+- `require('dotenv-defaults')`, `require('dotenv-defaults/config')` and
+  `node -r dotenv-defaults/config` work again.
+- `DOTENV_CONFIG_PATH` and the other `DOTENV_CONFIG_*` environment variables are
+  honoured, plus a new `DOTENV_CONFIG_DEFAULTS`.
+  ([#76](https://github.com/mrsteele/dotenv-defaults/issues/76))
+- TypeScript resolves `dotenv-defaults/config` and `dotenv-defaults/config.js`,
+  including TypeScript 6's check of side-effect imports.
+  ([#75](https://github.com/mrsteele/dotenv-defaults/issues/75),
+  [#79](https://github.com/mrsteele/dotenv-defaults/pull/79))
+- All of dotenv's options pass through: `path` can be a list of files, and
+  `quiet`, `processEnv` and `fast` work.
+- No log lines by default. dotenv 17+ prints a line each time it loads a file;
+  dotenv-defaults keeps that quiet unless you pass `debug: true` or
+  `quiet: false`.
 
-**Before (v5.x):**
-```bash
-node -r dotenv-defaults/config your-script.js
-```
+### Upgrading from v6
 
-**After (v6.x):**
-```bash
-node --import dotenv-defaults/config your-script.js
-```
+- ESM code keeps working as is.
+- Replace `node --loader dotenv-defaults/config` with
+  `node --import dotenv-defaults/config`.
+- `ConfigOptions` now also includes dotenv's own option types, and `config()`
+  returns `ConfigOutput` (`parsed` is always set).
 
-**Note:** For older Node.js 18.x versions without `--import` support, you can use:
-```bash
-node --loader dotenv-defaults/config your-script.js
-```
+### Upgrading from v5 or earlier
 
-### 4. Named Exports
+- `require()` code keeps working as is.
+- Check the `override` change above.
+- Check your Node.js version.
 
-**Changed:** The package now provides named exports
+## v6
 
-**Before (v5.x):**
-```js
-const dotenvDefaults = require('dotenv-defaults')
-dotenvDefaults.config()
-dotenvDefaults.parse()
-```
+v6 moved to ES modules only and required Node.js 18. v7 replaces it; there's no
+reason to stay on v6.
 
-**After (v6.x):**
-```js
-import { config, parse } from 'dotenv-defaults'
-// or
-import dotenvDefaults from 'dotenv-defaults'
-dotenvDefaults.config()
-```
+## Compatibility
 
-## New Features
-
-### TypeScript Support 🎉
-
-The package now includes full TypeScript type definitions:
-
-```typescript
-import { config, parse, type ConfigOptions } from 'dotenv-defaults'
-
-const options: ConfigOptions = {
-  path: './.env',
-  defaults: './.env.defaults',
-  encoding: 'utf8'
-}
-
-config(options)
-```
-
-### Better JSDoc Types
-
-All functions now have comprehensive JSDoc comments for better IDE support, even in plain JavaScript.
-
-### Modern Package Exports
-
-The package now uses the `exports` field for better import resolution:
-
-```json
-{
-  "exports": {
-    ".": "./src/index.js",
-    "./config": "./config.js"
-  }
-}
-```
-
-## Non-Breaking Changes
-
-### Updated Dependencies
-
-- `dotenv`: ^14.0.0 → ^16.4.7
-- `jest`: ^27.2.0 → ^29.7.0
-- `standard`: ^16.0.3 → ^17.1.2
-
-### Development
-
-- Added `@types/node` for better TypeScript development experience
-- Updated test runner configuration for ESM support
-
-## Compatibility Table
-
-| Version | Node.js | Module System | TypeScript              |
-|---------|---------|---------------|-------------------------|
-| 5.x     | ≥12     | CommonJS      | ❌ (workarounds needed) |
-| 6.x     | ≥18     | ESM           | ✅ Full support         |
-
-## Questions?
-
-If you encounter issues during migration, please open an issue on GitHub.
+| Version | Node.js | `require()` | `import` | TypeScript types |
+| ------- | ------- | ----------- | -------- | ---------------- |
+| 5.x     | ≥12     | ✅          | ✅ (via CommonJS interop) | ❌ |
+| 6.x     | ≥18     | ❌          | ✅       | ✅ (partial)     |
+| 7.x     | ≥20     | ✅          | ✅       | ✅               |

@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "main": "../dist/config.cjs",
+  "types": "../dist/config.d.cts"
+}
